@@ -1,7 +1,7 @@
 version = "1.0.2"
 
 dependencies {
-    implementation("io.papermc.paper:paper-api:26.4.build.+")
+    implementation("io.papermc.paper:paper-api:26.4.1.+")
     implementation("com.palantir.javapoet:javapoet:0.24.0")
     implementation("net.thenextlvl:nbt:4.3.6")
     implementation(project(":api"))
