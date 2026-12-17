@@ -1,6 +1,7 @@
 package net.thenextlvl.perworlds.model;
 
 import com.google.common.base.Preconditions;
+import io.papermc.paper.configuration.GlobalConfiguration;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.util.TriState;
 import net.minecraft.advancements.AdvancementHolder;
@@ -47,7 +48,6 @@ import org.jetbrains.annotations.Range;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
-import org.spigotmc.SpigotConfig;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -205,7 +205,7 @@ public final class PaperPlayerData implements PlayerData {
     }
 
     private Set<AdvancementData> collectAdvancements(final Player player) {
-        if (SpigotConfig.disableAdvancementSaving) return Set.of();
+        if (GlobalConfiguration.get().advancements.disableSaving) return Set.of();
         final var handle = ((CraftPlayer) player).getHandle();
         final var progress = getProgress(handle, handle.getAdvancements());
         final var data = new HashSet<AdvancementData>();
@@ -227,8 +227,8 @@ public final class PaperPlayerData implements PlayerData {
     }
 
     private boolean isEnabled(final Identifier location) {
-        final var disabled = SpigotConfig.disabledAdvancements;
-        if (disabled == null || disabled.isEmpty()) return true;
+        final var disabled = GlobalConfiguration.get().advancements.disabled;
+        if (disabled.isEmpty()) return true;
         if (disabled.contains("*")) return false;
         if (disabled.contains(location.toString())) return false;
         return !disabled.contains(location.getNamespace());
