@@ -1,10 +1,23 @@
-name: Modrinth Publish
+name: Publish
 on:
   release:
     types: [ prereleased, released ]
+permissions:
+  contents: read
 jobs:
-  build:
+  publish:
+    name: Publish to ${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Repository
+            task: publish
+          - target: Modrinth
+            task: modrinth
+          - target: Hangar
+            task: publishAllPublicationsToHangar
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
@@ -15,7 +28,7 @@ jobs:
           java-version: 25
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-      - name: Publish to Repository, Modrinth, and Hangar
+      - name: Publish to ${{ matrix.target }}
         env:
           CHANGELOG: ${{ github.event.release.body }}
           FASTSTATS_TOKEN: ${{ secrets.FASTSTATS_TOKEN }}
@@ -23,4 +36,4 @@ jobs:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           REPOSITORY_TOKEN: ${{ secrets.REPOSITORY_TOKEN }}
           REPOSITORY_USER: ${{ secrets.REPOSITORY_USER }}
-        run: ./gradlew publish modrinth publishAllPublicationsToHangar
+        run: ./gradlew ${{ matrix.task }}
