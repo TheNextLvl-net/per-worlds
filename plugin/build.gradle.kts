@@ -12,7 +12,7 @@ plugins {
 }
 
 dependencies {
-    paperweight.paperDevBundle("26.3.build.257-stable")
+    paperweight.paperDevBundle("26.4.1.build.73-alpha")
 
     compileOnly("net.thenextlvl:worlds:4.6.0") { isTransitive = false }
 
