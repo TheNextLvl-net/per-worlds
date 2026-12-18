@@ -11,8 +11,8 @@ plugins {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.1.2.+")
-    testImplementation("io.papermc.paper:paper-api:26.1.2.+")
+    compileOnly("io.papermc.paper:paper-api:26.3.build.+")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.+")
 
     compileOnly("net.thenextlvl:worlds:4.6.0") { isTransitive = false }
 
