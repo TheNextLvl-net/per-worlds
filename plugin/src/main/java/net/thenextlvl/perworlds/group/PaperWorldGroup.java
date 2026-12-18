@@ -21,7 +21,6 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.Registry;
 import org.bukkit.World;
 import org.bukkit.World.Environment;
-import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NullMarked;
@@ -380,7 +379,7 @@ public class PaperWorldGroup implements WorldGroup {
         if (isEnabled(type)) switch (type) {
             case DIFFICULTY -> world.setDifficulty(getGroupData().getDifficulty());
             case TIME -> {
-                if (((CraftWorld) world).getHandle().dimensionType().defaultClock().isPresent()) {
+                if (provider.getPlugin().handler().hasDefaultClock(world)) {
                     world.setFullTime(getGroupData().getTime());
                 }
             }

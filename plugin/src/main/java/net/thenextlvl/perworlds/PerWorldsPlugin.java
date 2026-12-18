@@ -6,6 +6,7 @@ import dev.faststats.ErrorTracker;
 import dev.faststats.FastStatsContext;
 import dev.faststats.bukkit.FastStatsBukkit;
 import dev.faststats.data.Metric;
+import io.papermc.paper.ServerBuildInfo;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.key.Key;
 import net.thenextlvl.i18n.ComponentBundle;
@@ -23,6 +24,8 @@ import net.thenextlvl.perworlds.listener.TeleportListener;
 import net.thenextlvl.perworlds.listener.WorldListener;
 import net.thenextlvl.perworlds.model.config.PluginConfig;
 import net.thenextlvl.perworlds.version.PluginVersionChecker;
+import net.thenextlvl.perworlds.versions.PluginAccess;
+import net.thenextlvl.perworlds.versions.VersionHandler;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
 import org.bukkit.plugin.Plugin;
@@ -34,13 +37,14 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
 @NullMarked
-public final class PerWorldsPlugin extends JavaPlugin {
+public final class PerWorldsPlugin extends JavaPlugin implements PluginAccess {
     public static final String ISSUES = "https://github.com/TheNextLvl-net/per-worlds/issues/new?template=bug_report.yml";
     public static final String DOCS_URL = "https://thenextlvl.net/docs/perworlds";
     public static final ErrorTracker ERROR_TRACKER = ErrorTracker.contextAware();
@@ -67,6 +71,7 @@ public final class PerWorldsPlugin extends JavaPlugin {
             "MegaVerse" // https://modrinth.com/plugin/megaverse
     );
 
+    private final VersionHandler versionHandler = selectImplementation();
     private final PluginVersionChecker versionChecker = new PluginVersionChecker(this);
     private final Metrics metrics = new Metrics(this, 25295);
     private final FastStatsContext context = FastStatsBukkit.builder(this)
@@ -95,6 +100,36 @@ public final class PerWorldsPlugin extends JavaPlugin {
             new MVInventoriesImporter(this),
             new MWImporter(this)
     );
+
+    public PerWorldsPlugin() {
+        getComponentLogger().info("Using implementation: {}", versionHandler.getClass().getName());
+    }
+
+    private VersionHandler selectImplementation() {
+        final var version = ServerBuildInfo.buildInfo().minecraftVersionId();
+        return switch (version) {
+            case "26.1", "26.1.1", "26.1.2" -> new net.thenextlvl.perworlds.versions.v26_1_2.SimpleVersionHandler(this);
+            case "26.2" -> new net.thenextlvl.perworlds.versions.v26_2.SimpleVersionHandler(this);
+            case "26.3" -> new net.thenextlvl.perworlds.versions.v26_3.SimpleVersionHandler(this);
+            case "26.4", "26.4.1" -> new net.thenextlvl.perworlds.versions.v26_4.SimpleVersionHandler(this);
+            default -> throw new IllegalStateException(
+                    "No implementation found for version: " + version + ", check for an update."
+            );
+        };
+    }
+
+    public VersionHandler handler() {
+        return versionHandler;
+    }
+
+    @Override
+    public void handleError(final Throwable throwable, final String message, final Object... arguments) {
+        final var args = Arrays.copyOf(arguments, arguments.length + 1);
+        args[arguments.length] = throwable;
+        getComponentLogger().error(message, args);
+        getComponentLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
+        ERROR_TRACKER.trackError(throwable);
+    }
 
     @Override
     public void onLoad() {
@@ -211,13 +246,8 @@ public final class PerWorldsPlugin extends JavaPlugin {
 
     private void registerCommands() {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
-            final var command = WorldCommand.create(this);
             final var world = event.registrar().getDispatcher().getRoot().getChild("world");
-            if (world != null) {
-                world.getChildren().forEach(command::addChild);
-                final var requirement = command.getRequirement();
-                command.requirement = source -> requirement.test(source) || world.canUse(source);
-            }
+            final var command = WorldCommand.create(this, world);
             event.registrar().register(command, "The main command to interact with this plugin");
         });
     }
