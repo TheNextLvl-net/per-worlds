@@ -1,22 +1,9 @@
 package net.thenextlvl.perworlds.model;
 
 import com.google.common.base.Preconditions;
-import io.papermc.paper.configuration.GlobalConfiguration;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.util.TriState;
-import net.minecraft.advancements.AdvancementHolder;
-import net.minecraft.advancements.AdvancementProgress;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.network.protocol.game.ClientboundRecipeBookAddPacket;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.PlayerAdvancements;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.stats.ServerRecipeBook;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.thenextlvl.perworlds.GroupSettings;
-import net.thenextlvl.perworlds.PerWorldsPlugin;
 import net.thenextlvl.perworlds.WorldGroup;
 import net.thenextlvl.perworlds.data.AdvancementData;
 import net.thenextlvl.perworlds.data.AttributeData;
@@ -28,16 +15,13 @@ import net.thenextlvl.perworlds.statistics.CustomStat;
 import net.thenextlvl.perworlds.statistics.EntityTypeStat;
 import net.thenextlvl.perworlds.statistics.ItemTypeStat;
 import net.thenextlvl.perworlds.statistics.Statistics;
+import net.thenextlvl.perworlds.versions.VersionHandler;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
-import org.bukkit.craftbukkit.CraftServer;
-import org.bukkit.craftbukkit.advancement.CraftAdvancement;
-import org.bukkit.craftbukkit.entity.CraftPlayer;
-import org.bukkit.craftbukkit.util.CraftNamespacedKey;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -49,22 +33,15 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-
-import static net.thenextlvl.perworlds.PerWorldsPlugin.ISSUES;
 
 @NullMarked
 public final class PaperPlayerData implements PlayerData {
@@ -152,12 +129,12 @@ public final class PaperPlayerData implements PlayerData {
     }
 
     public static PaperPlayerData of(final Player player, final PaperWorldGroup group) {
+        final var handler = group.getGroupProvider().getPlugin().handler();
         final var data = new PaperPlayerData(player.getUniqueId(), group);
         return data.attributes(collectAttributes(player))
-                .advancements(data.collectAdvancements(player))
-                .lastAdvancementTab(data.getLastAdvancementTab(player))
-                // todo: replace - https://github.com/PaperMC/Paper/pull/12826
-                .invulnerable(((CraftPlayer) player).getHandle().isInvulnerable())
+                .advancements(handler.collectAdvancements(player))
+                .lastAdvancementTab(handler.getLastAdvancementTab(player))
+                .invulnerable(handler.isInvulnerable(player))
                 .portalCooldown(player.getPortalCooldown())
                 .gliding(player.isGliding())
                 .wardenSpawnTracker(WardenSpawnTracker.of(player))
@@ -204,54 +181,6 @@ public final class PaperPlayerData implements PlayerData {
                 .collect(Collectors.toSet());
     }
 
-    private Set<AdvancementData> collectAdvancements(final Player player) {
-        if (GlobalConfiguration.get().advancements.disableSaving) return Set.of();
-        final var handle = ((CraftPlayer) player).getHandle();
-        final var progress = getProgress(handle, handle.getAdvancements());
-        final var data = new HashSet<AdvancementData>();
-        progress.forEach((key, value) -> {
-            if (!value.hasProgress() || !isEnabled(key.id())) return;
-
-            final var awardedCriteria = new HashMap<String, Instant>();
-            final var remainingCriteria = new HashSet<String>();
-
-            value.getCompletedCriteria().forEach(criteria -> {
-                final var criterion = value.getCriterion(criteria);
-                final var obtained = criterion != null ? criterion.getObtained() : null;
-                if (obtained != null) awardedCriteria.put(criteria, obtained);
-            });
-            value.getRemainingCriteria().forEach(remainingCriteria::add);
-            data.add(AdvancementData.of(key.toBukkit(), awardedCriteria, remainingCriteria));
-        });
-        return data;
-    }
-
-    private boolean isEnabled(final Identifier location) {
-        final var disabled = GlobalConfiguration.get().advancements.disabled;
-        if (disabled.isEmpty()) return true;
-        if (disabled.contains("*")) return false;
-        if (disabled.contains(location.toString())) return false;
-        return !disabled.contains(location.getNamespace());
-    }
-
-    @SuppressWarnings("PatternValidation")
-    private @Nullable Key getLastAdvancementTab(final Player player) {
-        try {
-            final var handle = ((CraftPlayer) player).getHandle();
-            final var progress = handle.getAdvancements().getClass().getDeclaredField("lastSelectedTab");
-            final var access = progress.canAccess(handle.getAdvancements());
-            if (!access) progress.setAccessible(true);
-            final var tab = (AdvancementHolder) progress.get(handle.getAdvancements());
-            progress.setAccessible(access);
-            return tab != null ? Key.key(tab.id().getNamespace(), tab.id().getPath()) : null;
-        } catch (final Exception e) {
-            group().getGroupProvider().getLogger().error("Failed to get last selected advancement tab from player {}", player.getName(), e);
-            group().getGroupProvider().getLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
-            PerWorldsPlugin.ERROR_TRACKER.trackError(e);
-            return null;
-        }
-    }
-
     @Override
     public CompletableFuture<Boolean> load(final Player player, final boolean position) {
         if (group == null || uuid == null) return CompletableFuture.failedFuture(new IllegalStateException(
@@ -275,10 +204,7 @@ public final class PaperPlayerData implements PlayerData {
         if (player.isDead()) {
             // this partly prevents a dupe exploit :)
             // Players can't be teleported while dead, so we have to revive them to be able to load the data
-            final var handle = ((CraftPlayer) player).getHandle();
-            handle.setPose(Pose.STANDING);
-            handle.reset();
-            handle.unsetRemoved();
+            handler().revive(player);
         }
         final var finalGroup = group;
         return player.teleportAsync(location).thenApply(success -> {
@@ -321,8 +247,7 @@ public final class PaperPlayerData implements PlayerData {
         final var attribute = player.getAttribute(Attribute.MAX_HEALTH);
         final var maxHealth = attribute != null ? attribute.getValue() : 20;
 
-        final var handle = ((CraftPlayer) player).getHandle();
-        handle.setHealth((float) Math.clamp(settings.health() ? health : DEFAULT_HEALTH, 0, maxHealth));
+        handler().setHealth(player, (float) Math.clamp(settings.health() ? health : DEFAULT_HEALTH, 0, maxHealth));
 
         player.setAbsorptionAmount(settings.absorption() ? absorption : DEFAULT_ABSORPTION);
         player.setExhaustion(settings.exhaustion() ? exhaustion : DEFAULT_EXHAUSTION);
@@ -359,7 +284,7 @@ public final class PaperPlayerData implements PlayerData {
 
         updateTablistVisibility(player, group);
 
-        applyAdvancements(player, settings);
+        handler().applyAdvancements(player, settings.advancements() ? advancements : null, lastAdvancementTab);
         applyRecipes(player, settings);
     }
 
@@ -429,7 +354,7 @@ public final class PaperPlayerData implements PlayerData {
         if (settings.recipes()) {
             final var toAdd = new HashSet<>(recipes);
             toAdd.removeAll(player.getDiscoveredRecipes());
-            discoverRecipes(player, toAdd);
+            handler().discoverRecipes(player, toAdd);
 
             final var toRemove = new HashSet<>(player.getDiscoveredRecipes());
             toRemove.removeAll(recipes);
@@ -437,138 +362,8 @@ public final class PaperPlayerData implements PlayerData {
         } else player.undiscoverRecipes(player.getDiscoveredRecipes());
     }
 
-    private void discoverRecipes(final Player player, final Set<NamespacedKey> recipes) {
-        final var handle = ((CraftPlayer) player).getHandle();
-        final var list = new ArrayList<ClientboundRecipeBookAddPacket.Entry>();
-        final var manager = ((CraftServer) player.getServer()).getServer().getRecipeManager();
-        final var recipeBook = handle.getRecipeBook();
-
-        final var recipeHolders = recipes.stream()
-                .map(key -> CraftNamespacedKey.toResourceKey(Registries.RECIPE, key))
-                .map(manager::byKey)
-                .map(recipeHolder -> recipeHolder.orElse(null))
-                .filter(Objects::nonNull);
-
-        recipeHolders.forEach(recipeHolder -> {
-            if (recipeBook.known.contains(recipeHolder.id()) || recipeHolder.value().isSpecial()) return;
-            recipeBook.add(recipeHolder.id());
-            manager.listDisplaysForRecipe(recipeHolder.id(), (entry) -> {
-                list.add(new ClientboundRecipeBookAddPacket.Entry(entry, false, true));
-            });
-            addHighlight(player, recipeHolder, recipeBook);
-        });
-
-        if (!list.isEmpty()) handle.connection.send(new ClientboundRecipeBookAddPacket(list, false));
-    }
-
-    private void addHighlight(final Player player, final RecipeHolder<?> recipeHolder, final ServerRecipeBook recipeBook) {
-        try {
-            final var addHighlight = recipeBook.getClass().getDeclaredMethod("addHighlight", ResourceKey.class);
-            final var access = addHighlight.canAccess(recipeBook);
-            if (!access) addHighlight.setAccessible(true);
-            addHighlight.invoke(recipeBook, recipeHolder.id());
-            addHighlight.setAccessible(access);
-        } catch (final Exception e) {
-            group().getGroupProvider().getLogger().error("Failed to add recipe highlight for player {}", player.getName(), e);
-            group().getGroupProvider().getLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
-            PerWorldsPlugin.ERROR_TRACKER.trackError(e);
-        }
-    }
-
-    private void applyAdvancements(final Player player, final GroupSettings settings) {
-        try {
-            final var handle = ((CraftPlayer) player).getHandle();
-            final var server = ((CraftServer) player.getServer()).getServer();
-
-            final var advancements = handle.getAdvancements();
-            final var toRemove = new HashSet<>(server.getAdvancements().getAllAdvancements());
-
-            final var progressChanged = getProgressChanged(advancements);
-
-            if (settings.advancements()) this.advancements.stream()
-                    .map(AdvancementData::getAdvancement)
-                    .map(CraftAdvancement.class::cast)
-                    .map(CraftAdvancement::getHandle)
-                    .forEach(toRemove::remove);
-
-            final var progressUpdate = advancements.getClass().getDeclaredMethod("markForVisibilityUpdate", AdvancementHolder.class);
-            final var access = progressUpdate.canAccess(advancements);
-            if (!access) progressUpdate.setAccessible(true);
-
-            for (final var holder : toRemove) {
-                final var progress = advancements.getOrStartProgress(holder);
-                progress.getCompletedCriteria().forEach(progress::revokeProgress);
-                progressUpdate.invoke(advancements, holder);
-                progressChanged.add(holder);
-            }
-
-            if (settings.advancements()) for (final var data : this.advancements) {
-                final var holder = ((CraftAdvancement) data.getAdvancement()).getHandle();
-                final var progress = advancements.getOrStartProgress(holder);
-                data.getAwardedCriteria().forEach(name -> updateProgress(progress, name, data));
-                data.getRemainingCriteria().forEach(progress::revokeProgress);
-                progressUpdate.invoke(advancements, holder);
-                progressChanged.add(holder);
-            }
-
-            progressUpdate.setAccessible(access);
-            advancements.flushDirty(handle, false);
-
-            if (settings.advancements()) {
-                final var tab = lastAdvancementTab != null ? Identifier.fromNamespaceAndPath(
-                        lastAdvancementTab.namespace(),
-                        lastAdvancementTab.value()
-                ) : null;
-                advancements.setSelectedTab(tab != null ? server.getAdvancements().get(tab) : null);
-            }
-        } catch (final Exception e) {
-            group().getGroupProvider().getLogger().error("Failed to update advancements for player {}", player.getName(), e);
-            group().getGroupProvider().getLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
-            PerWorldsPlugin.ERROR_TRACKER.trackError(e);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private Set<AdvancementHolder> getProgressChanged(final PlayerAdvancements advancements) throws NoSuchFieldException, IllegalAccessException {
-        final var progress = advancements.getClass().getDeclaredField("progressChanged");
-        final var access = progress.canAccess(advancements);
-        if (!access) progress.setAccessible(true);
-        final var progressChanged = (Set<AdvancementHolder>) progress.get(advancements);
-        progress.setAccessible(access);
-        return progressChanged;
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<AdvancementHolder, AdvancementProgress> getProgress(final ServerPlayer player, final PlayerAdvancements advancements) {
-        try {
-            final var progress = advancements.getClass().getDeclaredField("progress");
-            final var access = progress.canAccess(advancements);
-            if (!access) progress.setAccessible(true);
-            final var progressChanged = (Map<AdvancementHolder, AdvancementProgress>) progress.get(advancements);
-            progress.setAccessible(access);
-            return progressChanged;
-        } catch (final Exception e) {
-            group().getGroupProvider().getLogger().error("Failed to get advancement progress for player {}", player.getName(), e);
-            group().getGroupProvider().getLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
-            PerWorldsPlugin.ERROR_TRACKER.trackError(e);
-            return new LinkedHashMap<>();
-        }
-    }
-
-    private void updateProgress(final AdvancementProgress progress, final String criteria, final AdvancementData data) {
-        try {
-            final var criterion = progress.getCriterion(criteria);
-            if (criterion == null) return;
-            final var obtained = criterion.getClass().getDeclaredField("obtained");
-            final var access = obtained.canAccess(criterion);
-            if (!access) obtained.setAccessible(true);
-            obtained.set(criterion, data.getTimeAwarded(criteria));
-            obtained.setAccessible(access);
-        } catch (final Exception e) {
-            group().getGroupProvider().getLogger().error("Failed to update advancement progress {}", criteria, e);
-            group().getGroupProvider().getLogger().error("Please look for similar issues or report this on GitHub: {}", ISSUES);
-            PerWorldsPlugin.ERROR_TRACKER.trackError(e);
-        }
+    private VersionHandler handler() {
+        return group().getGroupProvider().getPlugin().handler();
     }
 
     public PaperPlayerData finalize(final OfflinePlayer player, final PaperWorldGroup group) {

@@ -8,11 +8,11 @@ plugins {
     id("com.modrinth.minotaur") version "2.+"
     id("de.eldoria.plugin-yml.paper") version "0.9.0"
     id("io.papermc.hangar-publish-plugin") version "0.1.4"
-    id("io.papermc.paperweight.userdev") version "2.0.0-beta.24"
 }
 
 dependencies {
-    paperweight.paperDevBundle("26.4.1.build.73-alpha")
+    compileOnly("io.papermc.paper:paper-api:26.1.2.+")
+    testImplementation("io.papermc.paper:paper-api:26.1.2.+")
 
     compileOnly("net.thenextlvl:worlds:4.6.0") { isTransitive = false }
 
@@ -25,6 +25,12 @@ dependencies {
     implementation("org.bstats:bstats-bukkit:3.2.1")
 
     implementation(project(":api"))
+
+    implementation(project(":version-specifics"))
+    implementation(project(":version-specifics:v26.1.2"))
+    implementation(project(":version-specifics:v26.2"))
+    implementation(project(":version-specifics:v26.3"))
+    implementation(project(":version-specifics:v26.4"))
 }
 
 val faststatsToken = providers.environmentVariable("FASTSTATS_TOKEN")

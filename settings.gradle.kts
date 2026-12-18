@@ -5,5 +5,9 @@ plugins {
 rootProject.name = "per-worlds"
 include("api")
 include("source-generator")
-
+include("version-specifics")
+include("version-specifics:v26.1.2")
+include("version-specifics:v26.2")
+include("version-specifics:v26.3")
+include("version-specifics:v26.4")
 include("plugin")
