@@ -14,7 +14,7 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:26.1.2.+")
     testImplementation("io.papermc.paper:paper-api:26.1.2.+")
 
-    compileOnly("net.thenextlvl:worlds:4.6.0") { isTransitive = false }
+    compileOnly("net.thenextlvl:worlds:4.6.1") { isTransitive = false }
 
     implementation("net.thenextlvl.core:files:4.0.0-pre1")
     implementation("net.thenextlvl.version-checker:modrinth-paper:1.0.2")
