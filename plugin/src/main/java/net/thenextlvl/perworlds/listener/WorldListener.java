@@ -47,13 +47,13 @@ public final class WorldListener implements Listener {
     public void onWorldSave(final WorldSaveEvent event) {
         final var group = provider.getGroup(event.getWorld())
                 .orElse(provider.getUnownedWorldGroup());
-        cooldown.compute(group, (worldGroup, instant) -> {
+        cooldown.compute(group, (worldGroup, cooldownEnd) -> {
             final var now = Instant.now();
-            if (instant == null || instant.isAfter(now)) {
+            if (cooldownEnd == null || now.isAfter(cooldownEnd)) {
                 worldGroup.getPlayers().forEach(worldGroup::persistPlayerData);
                 worldGroup.persist();
                 return now.plusSeconds(10);
-            } else return instant;
+            } else return cooldownEnd;
         });
     }
 
